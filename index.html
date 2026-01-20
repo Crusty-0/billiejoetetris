@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Billie Joe Tetris</title>
+
+<style>
+  * {
+    box-sizing: border-box;
+    font-family: monospace;
+  }
+
+  body {
+    margin: 0;
+    background:
+      repeating-linear-gradient(
+        0deg,
+        #0b0b0b,
+        #0b0b0b 2px,
+        #0f0f0f 2px,
+        #0f0f0f 4px
+      );
+    color: #e6e6e6;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  #wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  canvas {
+    background: #000;
+    border: 3px solid #fff;
+    box-shadow:
+      0 0 15px #00ff88,
+      inset 0 0 20px rgba(0,255,136,0.3);
+    image-rendering: pixelated;
+  }
+
+  #hud {
+    display: flex;
+    gap: 20px;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  #gameOver {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    font-size: 2rem;
+    border-top: 5px solid #00ff88;
+  }
+
+  #gameOver button {
+    margin-top: 20px;
+    padding: 10px 20px;
+    background: #000;
+    color: #00ff88;
+    border: 2px solid #00ff88;
+    font-size: 1rem;
+  }
+
+  #controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  #controls button {
+    width: 60px;
+    height: 60px;
+    background: #000;
+    color: #fff;
+    border: 2px solid #fff;
+    font-size: 18px;
+  }
+
+  #controls button:active {
+    background: #00ff88;
+    color: #000;
+  }
+</style>
+</head>
+
+<body>
+<div id="wrapper">
+
+  <div id="hud">
+    <div>LINES: <span id="lines">0</span></div>
+  </div>
+
+  <canvas id="tetris" width="420" height="720"></canvas>
+
+  <div id="controls">
+    <button id="left">◀</button>
+    <button id="rotate">⟳</button>
+    <button id="right">▶</button>
+    <button id="down">▼</button>
+  </div>
+</div>
+
+<div id="gameOver">
+  GAME OVER
+  <button onclick="restartGame()">RESTART</button>
+</div>
+
+<audio id="bgMusic" loop>
+  <source src="https://files.catbox.moe/qz6r3h.mp3" type="audio/mpeg">
+</audio>
+
+<audio id="lineSound">
+  <source src="https://files.catbox.moe/8tq09m.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+const canvas = document.getElementById('tetris');
+const context = canvas.getContext('2d');
+context.scale(30, 30);
+
+
+const faceImg = new Image();
+faceImg.crossOrigin = "anonymous";
+faceImg.src = "bollocks.jpeg";
+
+const arena = createMatrix(14, 24);
+const player = {
+  pos: { x: 0, y: 0 },
+  matrix: null,
+};
+
+let dropCounter = 0;
+let dropInterval = 1000;
+let lastTime = 0;
+let gameRunning = true;
+let linesCleared = 0;
+
+const bgMusic = document.getElementById("bgMusic");
+const lineSound = document.getElementById("lineSound");
+const gameOverDiv = document.getElementById("gameOver");
+
+const tetrominoes = {
+  T: [[0,1,0],[1,1,1],[0,0,0]],
+  O: [[2,2],[2,2]],
+  L: [[0,0,3],[3,3,3],[0,0,0]],
+  J: [[4,0,0],[4,4,4],[0,0,0]],
+  I: [[0,0,0,0],[5,5,5,5],[0,0,0,0],[0,0,0,0]],
+  S: [[0,6,6],[6,6,0],[0,0,0]],
+  Z: [[7,7,0],[0,7,7],[0,0,0]]
+};
+
+function randomTetromino() {
+  const keys = Object.keys(tetrominoes);
+  return tetrominoes[keys[(Math.random()*keys.length)|0]];
+}
+
+function createMatrix(w,h) {
+  return Array.from({length:h},()=>Array(w).fill(0));
+}
+
+function drawMatrix(matrix, offset) {
+  matrix.forEach((row, y) => {
+    row.forEach((value, x) => {
+      if (value) {
+
+        // IMAGE PATH
+        if (faceImg.complete && faceImg.naturalWidth !== 0) {
+          context.drawImage(
+            faceImg,
+            0, 0, faceImg.width, faceImg.height,
+            x + offset.x, y + offset.y,
+            1, 1
+          );
+        } 
+        // FALLBACK PATH
+        else {
+          context.fillStyle = "#00ff88";
+          context.fillRect(
+            x + offset.x,
+            y + offset.y,
+            1,
+            1
+          );
+        }
+
+      }
+    });
+  });
+}
+
+
+function draw() {
+  context.fillStyle = "#000";
+  context.fillRect(0,0,canvas.width,canvas.height);
+  drawMatrix(arena,{x:0,y:0});
+  drawMatrix(player.matrix,player.pos);
+}
+
+function collide(arena, player) {
+  const m = player.matrix;
+  const o = player.pos;
+  for(let y=0;y<m.length;y++){
+    for(let x=0;x<m[y].length;x++){
+      if(m[y][x] && (arena[y+o.y] && arena[y+o.y][x+o.x]) !== 0){
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function merge(arena, player) {
+  player.matrix.forEach((row,y)=>{
+    row.forEach((value,x)=>{
+      if(value) arena[y+player.pos.y][x+player.pos.x] = value;
+    });
+  });
+}
+
+function rotate(matrix, dir) {
+  for(let y=0;y<matrix.length;y++){
+    for(let x=0;x<y;x++){
+      [matrix[x][y],matrix[y][x]]=[matrix[y][x],matrix[x][y]];
+    }
+  }
+  if(dir>0) matrix.forEach(row=>row.reverse());
+  else matrix.reverse();
+}
+
+function playerRotate(dir) {
+  const originalX = player.pos.x;
+  let offset = 1;
+
+  rotate(player.matrix, dir);
+
+  while (collide(arena, player)) {
+    player.pos.x += offset;
+    offset = -(offset + (offset > 0 ? 1 : -1));
+
+    if (Math.abs(offset) > player.matrix[0].length) {
+      rotate(player.matrix, -dir);
+      player.pos.x = originalX;
+      return;
+    }
+  }
+}
+
+
+function arenaSweep() {
+  outer: for(let y=arena.length-1;y>=0;y--){
+    for(let x=0;x<arena[y].length;x++){
+      if(arena[y][x]===0) continue outer;
+    }
+    arena.splice(y,1);
+    arena.unshift(new Array(arena[0].length).fill(0));
+    linesCleared++;
+    document.getElementById("lines").textContent = linesCleared;
+    lineSound.currentTime = 0;
+    lineSound.play();
+    y++;
+  }
+}
+
+function playerDrop() {
+  player.pos.y++;
+  if(collide(arena,player)){
+    player.pos.y--;
+    merge(arena,player);
+    playerReset();
+    arenaSweep();
+  }
+  dropCounter = 0;
+}
+
+function playerReset() {
+  player.matrix = randomTetromino();
+  player.pos.y = 0;
+  player.pos.x = (arena[0].length/2|0)-(player.matrix[0].length/2|0);
+  if(collide(arena,player)){
+    gameRunning=false;
+    gameOverDiv.style.display="flex";
+    bgMusic.pause();
+  }
+}
+
+function update(time=0) {
+  if(!gameRunning) return;
+  const delta = time-lastTime;
+  lastTime=time;
+  dropCounter+=delta;
+  if(dropCounter>dropInterval) playerDrop();
+  draw();
+  requestAnimationFrame(update);
+}
+
+/* Keyboard */
+document.addEventListener("keydown", e => {
+  if (!gameRunning) return;
+
+  switch (e.key) {
+    case "ArrowLeft":
+      player.pos.x--;
+      if (collide(arena, player)) player.pos.x++;
+      break;
+
+    case "ArrowRight":
+      player.pos.x++;
+      if (collide(arena, player)) player.pos.x--;
+      break;
+
+    case "ArrowDown":
+      playerDrop();
+      break;
+
+    case "ArrowUp":
+    case "x":
+    case "X":
+      playerRotate(1);
+      break;
+
+    case "z":
+    case "Z":
+      playerRotate(-1);
+      break;
+  }
+});
+
+/* Mobile buttons */
+left.onclick=()=>{player.pos.x--; if(collide(arena,player)) player.pos.x++;};
+right.onclick=()=>{player.pos.x++; if(collide(arena,player)) player.pos.x--;};
+down.onclick=()=>playerDrop();
+rotate.onclick=()=>playerRotate(1);
+
+function restartGame(){
+  arena.forEach(r=>r.fill(0));
+  linesCleared=0;
+  document.getElementById("lines").textContent=0;
+  gameRunning=true;
+  gameOverDiv.style.display="none";
+  bgMusic.currentTime=0;
+  bgMusic.play().catch(()=>{});
+  playerReset();
+  update();
+}
+
+playerReset();
+update();
+
+
+
+
+
+
+
+
+
+
+
+</script>
+</body>
+</html>
