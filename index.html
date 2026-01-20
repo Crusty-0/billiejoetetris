@@ -103,7 +103,7 @@
     <div>LINES: <span id="lines">0</span></div>
   </div>
 
-  <canvas id="tetris" width="420" height="720"></canvas>
+  <canvas id="tetris"></canvas>
 
   <div id="controls">
     <button id="left">◀</button>
@@ -122,21 +122,56 @@
   <source src="https://files.catbox.moe/qz6r3h.mp3" type="audio/mpeg">
 </audio>
 
+
+
 <audio id="lineSound">
   <source src="https://files.catbox.moe/8tq09m.mp3" type="audio/mpeg">
 </audio>
 
+
+
+
 <script>
 const canvas = document.getElementById('tetris');
 const context = canvas.getContext('2d');
-context.scale(30, 30);
+const COLS = 12;
+const ROWS = 20;
+
+function resizeCanvas() {
+  const controlsHeight = document.getElementById("controls").offsetHeight || 0;
+  const hudHeight = document.getElementById("hud").offsetHeight || 0;
+
+  const maxWidth = window.innerWidth * 0.95;
+  const maxHeight = (window.innerHeight - controlsHeight - hudHeight) * 0.9;
+
+  const blockSize = Math.max(
+    16,
+    Math.floor(
+      Math.min(
+        maxWidth / COLS,
+        maxHeight / ROWS
+      )
+    )
+  );
+
+  canvas.width = COLS * blockSize;
+  canvas.height = ROWS * blockSize;
+
+  context.setTransform(blockSize, 0, 0, blockSize, 0, 0);
+  context.imageSmoothingEnabled = false;
+}
+
+
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
 
 
 const faceImg = new Image();
 faceImg.crossOrigin = "anonymous";
 faceImg.src = "bollocks.jpeg";
 
-const arena = createMatrix(14, 24);
+const arena = createMatrix(COLS, ROWS);
 const player = {
   pos: { x: 0, y: 0 },
   matrix: null,
@@ -161,6 +196,8 @@ const tetrominoes = {
   S: [[0,6,6],[6,6,0],[0,0,0]],
   Z: [[7,7,0],[0,7,7],[0,0,0]]
 };
+
+
 
 function randomTetromino() {
   const keys = Object.keys(tetrominoes);
@@ -203,11 +240,13 @@ function drawMatrix(matrix, offset) {
 
 
 function draw() {
+  context.setTransform(context.getTransform());
   context.fillStyle = "#000";
-  context.fillRect(0,0,canvas.width,canvas.height);
-  drawMatrix(arena,{x:0,y:0});
-  drawMatrix(player.matrix,player.pos);
+  context.fillRect(0, 0, COLS, ROWS);
+  drawMatrix(arena, { x: 0, y: 0 });
+  drawMatrix(player.matrix, player.pos);
 }
+
 
 function collide(arena, player) {
   const m = player.matrix;
